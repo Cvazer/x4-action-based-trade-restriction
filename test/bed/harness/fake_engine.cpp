@@ -225,10 +225,20 @@ void* game_fetch(void*, int, int, int) { return g.fetched_filter; }
 void* game_find_offer(void*, void*, void*, void*) { return nullptr; }
 
 void* game_alloc(size_t size, int, int, int, int alignment) {
+    if (g.allocations_left == 0) return nullptr;
+    if (g.allocations_left > 0) --g.allocations_left;
     void* block = _aligned_malloc(size, static_cast<std::size_t>(alignment));
     if (block) std::memset(block, 0, size);
     return block;
 }
+
+void game_free(void* block) {
+    if (!block) return;
+    g.freed.push_back(block);
+    _aligned_free(block);
+}
+
+void game_destroy_node(void* node);
 
 void game_set_attribute(void* node, int32_t id, const char* value) { set_save_attribute(node, id, value); }
 
@@ -352,6 +362,8 @@ void boot(const std::string& folder_path) {
     g.game.BlacklistFetchForControllable = &game_fetch;
     g.game.FindOfferAction = &game_find_offer;
     g.game.GameAlloc = &game_alloc;
+    g.game.GameFree = &game_free;
+    g.game.XmlNode_Destroy = &game_destroy_node;
     g.game.GetPlayerID = &game_player_id;
     g.game.XmlNode_SetAttribute = &game_set_attribute;
     g.game.XmlNodeVector_PushBack = &game_push_back;
@@ -408,6 +420,7 @@ void boot(const std::string& folder_path) {
         const auto* api = static_cast<X4NativeAPI*>(api_ptr);
         return x4n::SaveXmlNode::set_attribute(node, attribute, value, api ? api->_ext_id : nullptr) ? 1 : 0;
     };
+    g.api.savexml_destroy_node = [](void* node) { x4n::SaveXmlNode::destroy(node); };
     g.api.savexml_append_child = [](void* parent, void* child) {
         return x4n::SaveXmlNode::append_child(parent, child) ? 1 : 0;
     };
@@ -660,6 +673,27 @@ void append_save_child(void* parent, void* child) {
     void* const item = child;
     game_push_back(&at<std::uint8_t>(parent, 0xC8), &item);
 }
+
+namespace {
+
+// As the game destroys a node: its attributes, then each child, destroyed and freed in turn. The node's
+// own storage stays the caller's.
+void game_destroy_node(void* node) {
+    std::size_t* count = nullptr;
+    std::size_t* capacity = nullptr;
+    std::uint8_t* entries = attribute_entries(node, &count, &capacity);
+    for (std::size_t i = 0; i < *count; ++i) at<std::string>(entries, i * 0x28 + 8).~basic_string();
+    if (*capacity != 4) delete[] entries;
+    for (void* child : save_children(node)) {
+        game_destroy_node(child);
+        game_free(child);
+    }
+    void* children = &at<std::uint8_t>(node, 0xC8);
+    if (at<std::size_t>(children, 0x20) != 4) delete[] at<void**>(children, 0);
+    g.destroyed.push_back(node);
+}
+
+}  // namespace
 
 bool run_list_export(void* parent) {
     auto* writer = reinterpret_cast<void* (*)(void*, void*)>(detour_for("BlacklistData_Export"));

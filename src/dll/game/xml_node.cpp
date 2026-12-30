@@ -28,6 +28,8 @@ void XmlNode::set_attribute(std::int32_t attribute_id, const std::string& value)
     x4n::savexml::set_attribute(object(), attribute_id, value.c_str());
 }
 
-void XmlNode::append(XmlNode child) const { x4n::savexml::append_child(object(), child.object()); }
+bool XmlNode::append(XmlNode child) const { return x4n::savexml::append_child(object(), child.object()); }
+
+void XmlNode::destroy() const { x4n::savexml::destroy_node(object()); }
 
 }  // namespace action_based_trade_restriction::game

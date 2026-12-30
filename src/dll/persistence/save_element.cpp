@@ -50,7 +50,10 @@ bool write_side(
     node->set_attribute(names.enabled.number(), action.enabled ? "1" : "0");
     node->set_attribute(names.whitelist.number(), action.whitelist ? "1" : "0");
     node->set_attribute(names.factions.number(), join_factions(action.faction_ids));
-    parent.append(*node);
+    if (!parent.append(*node)) {
+        node->destroy();
+        return false;
+    }
     return true;
 }
 
@@ -121,9 +124,12 @@ bool write(
 ) {
     const auto root = game::XmlNode::create(names.root.number());
     if (!root) return false;
-    if (!write_side(*root, names.sell.number(), rule.sell, names)) return false;
-    if (!write_side(*root, names.buy.number(), rule.buy, names)) return false;
-    list_node.append(*root);
+    // Until it is appended the element is the mod's, so a failure on the way frees it.
+    if (!write_side(*root, names.sell.number(), rule.sell, names) ||
+        !write_side(*root, names.buy.number(), rule.buy, names) || !list_node.append(*root)) {
+        root->destroy();
+        return false;
+    }
     return true;
 }
 

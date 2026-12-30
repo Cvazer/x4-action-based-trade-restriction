@@ -24,7 +24,12 @@ public:
     std::optional<std::string> attribute(std::int32_t attribute_id) const;
 
     void set_attribute(std::int32_t attribute_id, const std::string& value) const;
-    void append(XmlNode child) const;
+
+    // Appends `child`, which the game owns from then on. False when it is not appended.
+    bool append(XmlNode child) const;
+
+    // Frees a node from create that was never appended, with everything under it.
+    void destroy() const;
 };
 
 }  // namespace action_based_trade_restriction::game

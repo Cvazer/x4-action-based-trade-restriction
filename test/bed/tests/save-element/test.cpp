@@ -61,6 +61,24 @@ BED_SCENARIO(set_saved_in_its_list) {
                    attribute(buy, "factions") == "argon terran");
 }
 
+// The game's allocator failing partway through a list's element: the element is not written, and the part
+// already built is freed rather than left behind.
+BED_SCENARIO(set_element_failing_partway_is_freed) {
+    bed::Fixture f = bed::start(folder);
+    bed::raise("on_game_loaded");
+    bed::send("1|sell:10:terran|buy:11:argon,terran");
+
+    // The save's root node, the list's <blacklist> and the mod's element are allocated; its first side is not.
+    bed::engine().allocations_left = 3;
+    bed::engine().freed.clear();
+    void* saved = bed::save_game();
+    bed::engine().allocations_left = -1;
+    bed::check("the list is still written", list_node(saved, 1) != nullptr);
+    bed::check("the list carries no half-built element",
+               child(list_node(saved, 1), prefixed("rules").c_str()) == nullptr);
+    bed::check("the half-built element is freed", bed::engine().freed.size() == 1);
+}
+
 BED_SCENARIO(no_set_no_element) {
     bed::Fixture f = bed::start(folder);
     void* second = bed::make_record(1, "Unrestricted", bed::make_engine_filter());

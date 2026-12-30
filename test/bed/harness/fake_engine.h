@@ -66,6 +66,9 @@ struct Engine {
     std::vector<Subscription> subscriptions;
 
     std::vector<void*> records;  // the record buffers this engine knows about
+    std::vector<void*> freed;      // the blocks GameFree received, in order
+    int allocations_left = -1;     // GameAlloc fails once this many more have succeeded; -1 never
+    std::vector<void*> destroyed;  // the nodes XmlNode_Destroy received, in order
     void* registry = nullptr;    // the value the registry slot holds
     int next_id = 1;
 
